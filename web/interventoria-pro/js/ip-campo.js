@@ -181,7 +181,7 @@ async function iniciar({ user, perfil, contrato, contratos }) {
     limpiarAlerta(alertaEl);
     const mod = MODULOS[acceso.m];
     const campoFoto = mod.campos.find((c) => c.type === "imagen");
-    // Foto de obra: hasta 6 fotos acumuladas; cada una será su registro.
+    // Foto de obra: las fotos acumuladas (sin límite); cada una será su registro.
     const fotosObra = campoFoto ? fotosForm.archivos(campoFoto.key) : [];
     if (campoFoto?.required && !fotosObra.length) { mostrarAlerta(alertaEl, "Toma o elige al menos una foto."); return; }
     const datos = leerFormulario(mod.campos, camposEl);

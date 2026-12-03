@@ -54,8 +54,9 @@ export function htmlCampo(c, valor, { contrato, personal = [], camara = false, r
     // abre la cámara del celular; el de galería NO lo lleva (con capture,
     // Android a veces esconde la galería) y en "fotos" permite elegir
     // varias. En el computador ambos abren el selector de archivos.
-    // Registro nuevo con foto (ej. Registro fotográfico): se acumulan hasta
-    // MAX_FOTOS y al guardar cada foto queda como su propio registro.
+    // Registro nuevo con foto (ej. Registro fotográfico): se acumulan sin
+    // límite de cantidad (pedido de Nataly, 2026-12-03; antes máx. 6) y al
+    // guardar cada foto queda como su propio registro.
     // Al editar uno existente se reemplaza su única foto.
     case "imagen":
       if (!v) {
@@ -64,7 +65,7 @@ export function htmlCampo(c, valor, { contrato, personal = [], camara = false, r
           <label class="btn secondary ip-foto-boton">🖼️ Elegir de galería<input type="file" accept="image/*" multiple data-fotos-de="${c.key}" class="ip-oculto"></label>
         </div>
         <div class="ip-fotos-prev" id="${id}_prev"></div>
-        <p class="text-muted ip-ayuda">Puedes tomar o elegir varias (hasta ${MAX_FOTOS}); se van sumando. Cada foto se guarda como un registro con la misma fecha y observación.</p>`;
+        <p class="text-muted ip-ayuda">Puedes tomar o elegir todas las que necesites; se van sumando. Cada foto se guarda como un registro con la misma fecha y observación.</p>`;
         break;
       }
       control = `<div class="ip-foto-botones">
@@ -128,7 +129,6 @@ export function htmlCampo(c, valor, { contrato, personal = [], camara = false, r
     ${c.ayuda ? `<p class="text-muted ip-ayuda">${esc(c.ayuda)}</p>` : ""}</div>`;
 }
 
-export const MAX_FOTOS = 6;
 
 // Maneja los campos de foto de un formulario ya pintado: comprime cada
 // foto al elegirla (como en Copropiedad Saludable: así nunca se guarda ni
@@ -152,7 +152,7 @@ export function controlFotos(contenedor, campos, registro = null) {
     el.innerHTML = [
       ...f.conservadas.map((x, i) => `<div class="ip-fotos-item"><a href="${esc(x.url)}" target="_blank" rel="noopener"><img src="${esc(x.url)}" alt=""></a><button type="button" data-quitar="c${i}" title="Quitar foto">✕</button></div>`),
       ...f.nuevas.map((b, i) => `<div class="ip-fotos-item ip-fotos-nueva"><img data-nueva="${i}" alt=""><button type="button" data-quitar="n${i}" title="Quitar foto">✕</button></div>`)
-    ].join("") + `<span class="text-muted ip-fotos-cuenta">${total ? `${total} de ${MAX_FOTOS} foto(s)` : `Sin fotos (máx. ${MAX_FOTOS}). Se comprimen solas antes de subir.`}</span>`;
+    ].join("") + `<span class="text-muted ip-fotos-cuenta">${total ? `${total} foto(s)` : "Sin fotos. Se comprimen solas antes de subir."}</span>`;
     el.querySelectorAll("img[data-nueva]").forEach((img) => { img.src = URL.createObjectURL(f.nuevas[Number(img.dataset.nueva)]); });
     el.querySelectorAll("[data-quitar]").forEach((b) => b.addEventListener("click", () => {
       const tipo = b.dataset.quitar[0], i = Number(b.dataset.quitar.slice(1));
@@ -170,10 +170,7 @@ export function controlFotos(contenedor, campos, registro = null) {
     const f = fotos[key];
     const archivos = [...inp.files];
     inp.value = "";
-    const libres = MAX_FOTOS - f.conservadas.length - f.nuevas.length;
-    const elegidas = archivos.slice(0, Math.max(0, libres));
-    if (archivos.length > elegidas.length) alert(`Máximo ${MAX_FOTOS} fotos por registro: ${elegidas.length ? `se agregaron ${elegidas.length}` : "ya están completas"}.`);
-    for (const archivo of elegidas) {
+    for (const archivo of archivos) {
       f.nuevas.push(await comprimir(archivo));
       pintarFotos(key);
     }
