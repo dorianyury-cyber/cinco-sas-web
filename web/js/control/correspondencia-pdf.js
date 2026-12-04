@@ -292,12 +292,21 @@ export async function generarCartaPDF(datos) {
     if (bloque.tipo === "imagen") {
       try {
         const img = await cargarImagenComoDataURL(bloque.url, "#ffffff", "JPEG");
+        // Imagen centrada y del mayor tamaño que permita la hoja: hasta media
+        // hoja útil, para que dos fotos o fichas seguidas llenen una página
+        // (antes: máx. 90 mm y pegada a la izquierda, dejaba huecos — 2026-12-04).
+        // Si no cabe en lo que queda de la hoja, se achica hasta un 70 % antes
+        // de saltar de página, para no dejar un espacio en blanco al pie.
+        const altoMaximo = (limiteInferior - 20 - 6) / 2;
         let anchoImg = anchoUtil;
         let altoImg = anchoImg * (img.alto / img.ancho);
-        const altoMaximo = 90;
         if (altoImg > altoMaximo) { altoImg = altoMaximo; anchoImg = altoImg * (img.ancho / img.alto); }
-        if (y + altoImg > limiteInferior) { doc.addPage(); y = 20; }
-        doc.addImage(img.dataUrl, "JPEG", margenX, y, anchoImg, altoImg);
+        const disponible = limiteInferior - y;
+        if (altoImg > disponible) {
+          if (y > 21 && disponible >= altoImg * 0.7) { anchoImg *= disponible / altoImg; altoImg = disponible; }
+          else { doc.addPage(); y = 20; }
+        }
+        doc.addImage(img.dataUrl, "JPEG", margenX + (anchoUtil - anchoImg) / 2, y, anchoImg, altoImg);
         y += altoImg + 6;
       } catch (e) {
         // Antes esto fallaba en silencio y la carta se veía "completa"

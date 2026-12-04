@@ -270,9 +270,11 @@ export async function generarCartaDocxBlob(datos) {
         const img = await cargarImagenParaDocx(bloque.url, "#ffffff", "image/jpeg", "jpg");
         let anchoPx = Math.round(ANCHO_UTIL_MM * PX_POR_MM);
         let altoPx = Math.round(anchoPx * (img.alto / img.ancho));
-        const altoMaximoPx = Math.round(90 * PX_POR_MM);
+        // Igual que el PDF: centrada y hasta media hoja útil (antes 90 mm a la izquierda).
+        const altoMaximoPx = Math.round(112 * PX_POR_MM);
         if (altoPx > altoMaximoPx) { altoPx = altoMaximoPx; anchoPx = Math.round(altoPx * (img.ancho / img.alto)); }
         cuerpo.push(new Paragraph({
+          alignment: AlignmentType.CENTER,
           children: [new ImageRun({ data: img.buffer, transformation: { width: anchoPx, height: altoPx }, type: "jpg" })]
         }));
         cuerpo.push(new Paragraph({ text: "" }));
