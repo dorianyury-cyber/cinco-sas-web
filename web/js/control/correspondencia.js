@@ -683,7 +683,7 @@ function pintarVistaPreviaCarta() {
   const campo = (etiqueta, valor) => `
     <div class="control-vp-campo">
       <span class="control-vp-etiqueta">${etiqueta}</span>
-      <span class="control-vp-valor">${escapeHtml(valor || "-")}</span>
+      <span class="control-vp-valor">${escapeHtml(valor || "-").replace(/\n/g, "<br>")}</span>
     </div>`;
   const grupo = (titulo, camposHtml) => `
     <div class="control-vp-grupo">

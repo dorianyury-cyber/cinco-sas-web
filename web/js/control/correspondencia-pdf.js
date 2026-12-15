@@ -567,7 +567,12 @@ export async function generarCartaPDF(datos) {
   // ---- cierre y firma ---- (un documento propio ya trae la suya: ver el bloque "firma")
   if (!esDocumento) {
   y += 8;
-  if (y > altoPagina - 55) { doc.addPage(); y = 20; }
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  const lineasCargo = (cargo, ancho) => String(cargo || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean).flatMap((l) => doc.splitTextToSize(l, ancho));
+  // La firma no se parte: si no cabe con todos los renglones del cargo, va a la hoja siguiente.
+  const renglonesCargo = Math.max(1, lineasCargo(datos.firmaCargo, anchoUtil).length, ...(datos.firmantesAdicionales || []).map((f) => lineasCargo(f?.cargo, anchoUtil).length));
+  if (y > altoPagina - 55 - 4.2 * (renglonesCargo - 1)) { doc.addPage(); y = 20; }
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10.5);
   doc.setTextColor(20, 22, 26);
@@ -596,10 +601,14 @@ export async function generarCartaPDF(datos) {
     yy += 5 * doc.splitTextToSize(nombre || "", anchoCol - 4).length;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9.5);
-    if (cargo) {
-      const lineas = extras.length ? doc.splitTextToSize(cargo, anchoCol - 4) : [cargo];
-      doc.text(lineas, x, yy);
-      yy += 5 * lineas.length;
+    // El cargo puede traer varios renglones (cargo, matrícula, especialización…):
+    // cada uno sale en su línea, y se parte si no cabe en el ancho.
+    const lineas = lineasCargo(cargo, anchoCol - 4);
+    if (lineas.length) {
+      // Interlineado fijo de 4,2 mm: el mismo que se suma abajo (sin él, jsPDF
+      // usaba ~3,9 mm y quedaba un hueco antes de «Cinco S.A.S.»).
+      doc.text(lineas, x, yy, { lineHeightFactor: 4.2 / (9.5 * 0.3528) });
+      yy += 4.2 * lineas.length + 0.8;
     }
     doc.text("Cinco S.A.S.", x, yy);
     return yy;
