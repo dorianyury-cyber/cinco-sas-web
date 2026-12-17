@@ -65,6 +65,14 @@ function actualizarDescargarBtn() {
   setDisabled(descargarBtn, !informeGuardadoActual);
 }
 const selectContrato = document.getElementById("contratoRelacionado");
+// Supervisor: se trae del contrato al elegirlo, pero se puede corregir aquí
+// (p. ej. cuando el cliente cambió de supervisor).
+const supervisorInput = document.getElementById("contratoSupervisor");
+// Contratos cargados al iniciar (los llena el arranque de la página).
+let contratosCargados = {};
+selectContrato.addEventListener("change", () => {
+  supervisorInput.value = contratosCargados[selectContrato.value]?.supervisor || "";
+});
 const bloquesEditor = document.getElementById("bloquesEditor");
 const inputImagen = document.getElementById("inputImagen");
 
@@ -802,6 +810,7 @@ function cargarEnFormulario(informe, paraEditar) {
   document.getElementById("mes").value = informe.mes || "";
   document.getElementById("fecha").value = informe.fecha || "";
   selectContrato.value = informe.contratoId || "";
+  supervisorInput.value = informe.contratoSupervisor ?? contratosCargados[informe.contratoId]?.supervisor ?? "";
   document.getElementById("firmaNombre").value = informe.firmaNombre || "";
   document.getElementById("firmaCargo").value = informe.firmaCargo || "";
   bloques = (informe.bloques || []).map((b) => (
@@ -1134,6 +1143,7 @@ requireAuth(async (user) => {
     selectContrato.appendChild(opt);
   });
   mejorarSelectorContrato(selectContrato, contratosPorId);
+  contratosCargados = contratosPorId;
 
   renderBloques();
 
@@ -1196,7 +1206,7 @@ requireAuth(async (user) => {
         contratoNombre: contrato?.nombre || null,
         contratoCliente: contrato?.cliente || null,
         contratoNumero: contrato?.numero || null,
-        contratoSupervisor: contrato?.supervisor || null,
+        contratoSupervisor: supervisorInput.value.trim() || null,
         contratoFechaInicio: contrato?.fechaInicio || null,
         contratoFechaFin: contrato?.fechaFin || null,
         actualizadoEn: serverTimestamp(),
@@ -1205,6 +1215,17 @@ requireAuth(async (user) => {
 
       let informeFinal;
       let avisoRadicado = "";
+      // Supervisor corregido aquí: si se pidió, queda también en la ficha del contrato.
+      const supervisorNuevo = supervisorInput.value.trim();
+      if (contrato && document.getElementById("actualizarSupervisorContrato").checked && supervisorNuevo && supervisorNuevo !== (contrato.supervisor || "")) {
+        try {
+          await updateDoc(doc(db, "contratos", contratoId), { supervisor: supervisorNuevo, actualizadoEn: serverTimestamp(), actualizadoPor: user.email });
+          contrato.supervisor = supervisorNuevo;
+          avisoRadicado += ` Supervisor actualizado también en el contrato ${contrato.codigo || ""}.`;
+        } catch (err) {
+          avisoRadicado += ` (No se pudo actualizar el supervisor en el contrato: ${err.message || err}; quedó solo en este informe.)`;
+        }
+      }
       if (enEdicion) {
         const informeRef = doc(db, "informes", idInforme);
         const antes = (await getDoc(informeRef)).data() || {};
@@ -1374,6 +1395,9 @@ requireAuth(async (user) => {
         contratoNombre: contrato?.nombre || null,
         contratoCliente: contrato?.cliente || null,
         contratoNumero: contrato?.numero || null,
+        contratoSupervisor: supervisorInput.value.trim() || null,
+        contratoFechaInicio: contrato?.fechaInicio || null,
+        contratoFechaFin: contrato?.fechaFin || null,
         radicado: "VISTA PREVIA — sin guardar"
       };
       const pdf = await generarInformePDF(datosPreview);

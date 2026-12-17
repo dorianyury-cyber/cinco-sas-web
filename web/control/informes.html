@@ -103,6 +103,13 @@
           <label for="contratoRelacionado">Contrato relacionado (opcional — trae los datos del contrato/cliente y queda archivado también ahí)</label>
           <select id="contratoRelacionado"><option value="">Ninguno</option></select>
 
+          <label for="contratoSupervisor">Supervisor del contrato (así sale en la portada — se trae del contrato y lo puedes cambiar)</label>
+          <input type="text" id="contratoSupervisor" maxlength="160">
+          <label class="control-check-inline">
+            <input type="checkbox" id="actualizarSupervisorContrato" checked>
+            Actualizar también el supervisor en la ficha del contrato (para los próximos informes)
+          </label>
+
           <div class="control-bloques-header">
             <label>Cuerpo del informe</label>
             <button type="button" class="control-btn-mini" id="deshacerBloqueBtn" disabled>↩ Deshacer última acción</button>
