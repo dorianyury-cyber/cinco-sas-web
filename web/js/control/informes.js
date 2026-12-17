@@ -1,7 +1,7 @@
 import { signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
 import {
   collection, doc, getDoc, getDocs, deleteDoc, updateDoc, setDoc, runTransaction,
-  serverTimestamp, onSnapshot, query, orderBy
+  serverTimestamp, onSnapshot, query, orderBy, where
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import { ref, uploadBytes, getDownloadURL, deleteObject, getBlob } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
 import { auth, db, storage, requireAuth, obtenerPerfil } from "./firebase-control.js";
@@ -1204,9 +1204,49 @@ requireAuth(async (user) => {
       };
 
       let informeFinal;
+      let avisoRadicado = "";
       if (enEdicion) {
         const informeRef = doc(db, "informes", idInforme);
-        await updateDoc(informeRef, datosBase);
+        const antes = (await getDoc(informeRef)).data() || {};
+        const prefijoNuevo = PREFIJO_TIPO[datosBase.tipoInforme] || "IG";
+        const prefijoViejo = String(antes.radicado || "").split("-")[0];
+        if (antes.radicado && prefijoViejo && prefijoViejo !== prefijoNuevo) {
+          // Se corrigió el tipo de informe: el radicado debe llevar el prefijo
+          // del tipo nuevo. Se toma el siguiente número de ese tipo y, si el
+          // radicado viejo era el último emitido de su tipo, se devuelve ese
+          // número a su contador (el próximo informe lo reutiliza).
+          if (!confirm(`Cambiaste el tipo de informe. El radicado ${antes.radicado} se reemplazará por uno nuevo con prefijo ${prefijoNuevo}.\n\n¿Continuar?`)) {
+            throw new Error("Cambio de tipo cancelado: el informe no se guardó.");
+          }
+          const anio = Number(antes.anio) || Number(String(antes.radicado).split("-")[1]) || new Date().getFullYear();
+          const consecutivoViejo = Number(antes.consecutivo) || Number(String(antes.radicado).split("-").pop());
+          const refNuevo = doc(db, "contadores", `informe_${prefijoNuevo}_${anio}`);
+          const refViejo = doc(db, "contadores", `informe_${prefijoViejo}_${anio}`);
+          // Registro del informe dentro de su contrato (se actualiza su código).
+          const enContrato = antes.contratoId
+            ? (await getDocs(query(collection(db, "contratos", antes.contratoId, "documentos"), where("refId", "==", idInforme)))).docs
+            : [];
+          let radicadoNuevo = "", devuelto = false;
+          await runTransaction(db, async (tx) => {
+            const snapNuevo = await tx.get(refNuevo);
+            const snapViejo = await tx.get(refViejo);
+            let siguiente;
+            if (snapNuevo.exists()) siguiente = snapNuevo.data().siguiente;
+            else if (prefijoNuevo === "IG") {
+              const legacy = await tx.get(doc(db, "contadores", `informe_${anio}`));
+              siguiente = legacy.exists() ? legacy.data().siguiente : 1;
+            } else siguiente = 1;
+            radicadoNuevo = `${prefijoNuevo}-${anio}-${String(siguiente).padStart(3, "0")}`;
+            tx.set(refNuevo, { siguiente: siguiente + 1 });
+            devuelto = snapViejo.exists() && consecutivoViejo && snapViejo.data().siguiente === consecutivoViejo + 1;
+            if (devuelto) tx.set(refViejo, { siguiente: consecutivoViejo });
+            tx.update(informeRef, { ...datosBase, radicado: radicadoNuevo, consecutivo: siguiente, anio, radicadoAnterior: antes.radicado });
+            enContrato.forEach((d) => tx.update(d.ref, { codigo: radicadoNuevo, nombre: datosBase.titulo }));
+          });
+          avisoRadicado = ` Nuevo radicado: ${radicadoNuevo} (reemplaza a ${antes.radicado}${devuelto ? `, cuyo número se devolvió al consecutivo de ${prefijoViejo}` : `; ese número no se pudo devolver porque después ya se emitieron otros ${prefijoViejo}`}).`;
+        } else {
+          await updateDoc(informeRef, datosBase);
+        }
         const snap = await getDoc(informeRef);
         informeFinal = { id: idInforme, ...snap.data() };
       } else {
@@ -1283,7 +1323,7 @@ requireAuth(async (user) => {
       informeGuardadoActual = informeFinal;
       actualizarDescargarBtn();
 
-      let mensaje = `Informe ${informeFinal.radicado} guardado.`;
+      let mensaje = `Informe ${informeFinal.radicado} guardado.${avisoRadicado}`;
       if (codigoSgc) mensaje += ` Registrado en el SGC como ${codigoSgc}.`;
       if (errorSgc) mensaje += ` (No se pudo registrar en el SGC: ${errorSgc} — hazlo manualmente en Documentos.)`;
       mostrarAlerta(mensaje, errorSgc ? "error" : "ok");
