@@ -20,6 +20,12 @@ export const AYUDA = {
   hallazgosVerificacion: "Lo que no cumple en el diseño revisado: lo que detectan los cálculos y lo que usted agrega a mano. Sale numerado al inicio del informe.",
   hallazgosDiseno: "Criterios de los cálculos que todavía no cumplen. Corríjalos antes de entregar la memoria.",
   documentos: "Ver y descargar la memoria o el informe en PDF y Word, el Excel formulado, exportar el proyecto como .ahinco.json y, en una verificación, radicar el informe en Informes con su número RD.",
+  // Pasos de una revisión (verificación)
+  paso_recibido: "Quién diseñó, qué versión entregó y qué documentos llegaron. Si la revisión se preparó por fuera, cargue aquí el .ahinco.json; cuando llegue otra versión del diseño, empiece también aquí.",
+  paso_revision: "Revise el diseño literal por literal (a) a x) del RETIE) y, si hace falta, verifique cálculos con los datos del diseño. Lo que no cumple en un cálculo pasa solo a Hallazgos.",
+  paso_hallazgos: "Lo que el diseñador debe corregir o completar. Toque un hallazgo para ver el detalle y editarlo; mantenga el número y el título entre versiones.",
+  paso_concepto: "Elija si el diseño es conforme, conforme con consideraciones pendientes o no conforme, y complete los textos del informe.",
+  paso_informe: "Vea el informe, descárguelo y radíquelo en Informes. Al radicar, AHÍNCO guarda sola una versión fija de la revisión, que sirve de base cuando llegue la versión siguiente del diseño.",
   versiones: "Copias fijas del proyecto para cada entrega o revisión: compare qué cambió y qué hallazgos se cerraron, vea la memoria de una versión o restáurela."
 };
 export const ayudaHallazgos = (verif) => AYUDA[verif ? "hallazgosVerificacion" : "hallazgosDiseno"];

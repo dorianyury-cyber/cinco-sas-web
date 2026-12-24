@@ -8,6 +8,7 @@ import { estadoLiteral, normalizarTipoDiseno, textosDe, esquemaDe, esRetilap } f
 import { hallazgos, supuestos, modoDe, esVerificacion, SEVERIDADES, resumenSeveridad } from "./rt-hallazgos.js";
 import { menuProyecto, marcarSeccion, urlCalculo } from "./rt-shell.js";
 import { AYUDA, ayudaHallazgos } from "./rt-ayuda.js";
+import { PASOS, ID_PASOS, SECCIONES_PASO, PASO_DE_SECCION, VEREDICTOS, veredictoDe, ajustarConcepto, siguienteVersion, estadoPasos, pasoSiguiente } from "./rt-pasos.js";
 
 const ctx = await iniciarPagina();
 const id = new URLSearchParams(location.search).get("id");
@@ -32,14 +33,84 @@ function iniciar(proyecto, guardados) {
   const esq = () => esquemaDe(proyecto);
 
   // ---- secciones
+  // En una revisión (verificación) la página va por pasos: cada paso muestra
+  // una o varias secciones. En un diseño, una sección por #hash como antes.
+  let pasoActual = null;
   function mostrar() {
-    const s = SECCIONES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "resumen";
-    document.querySelectorAll(".rt-seccion").forEach((el) => el.classList.toggle("visible", el.dataset.seccion === s));
-    const nombres = { resumen: "Resumen", datos: "Datos del proyecto", literales: esq().nombre, textos: "Textos del informe", hallazgos: modoDe(proyecto).hallazgos, documentos: "Documentos", versiones: "Versiones" };
-    document.getElementById("ayudaSeccion").innerHTML = `<strong>${esc(nombres[s])}:</strong> ${esc(s === "hallazgos" ? ayudaHallazgos(esVerificacion(proyecto)) : AYUDA[s])} <a href="guia.html">Cómo usar AHÍNCO →</a>`;
-    marcarSeccion(s);
+    const h = location.hash.slice(1);
+    let secs, nombre, ayuda;
+    if (esVerificacion(proyecto)) {
+      const p = ID_PASOS.includes(h) ? h : PASO_DE_SECCION[h] || pasoSiguiente(estadosVerif());
+      if (p !== h) history.replaceState(null, "", `#${p}`);
+      pasoActual = p; secs = SECCIONES_PASO[p];
+      const i = ID_PASOS.indexOf(p);
+      nombre = `Paso ${i + 1} de 5 · ${PASOS[i].titulo}`;
+      ayuda = AYUDA[`paso_${p}`];
+    } else {
+      const s = SECCIONES.includes(h) ? h : "resumen";
+      pasoActual = null; secs = [s];
+      nombre = { resumen: "Resumen", datos: "Datos del proyecto", literales: esq().nombre, textos: "Textos del informe", hallazgos: modoDe(proyecto).hallazgos, documentos: "Documentos", versiones: "Versiones" }[s];
+      ayuda = s === "hallazgos" ? ayudaHallazgos(false) : AYUDA[s];
+    }
+    document.querySelectorAll(".rt-seccion").forEach((el) => el.classList.toggle("visible", el.dataset.seccion.split(" ").some((x) => secs.includes(x))));
+    document.getElementById("ayudaSeccion").innerHTML = `<strong>${esc(nombre)}:</strong> ${esc(ayuda)} <a href="guia.html">Cómo usar AHÍNCO →</a>`;
+    marcarSeccion(pasoActual || secs[0]);
+    pintarWizard();
     aside.classList.remove("ip-menu-abierto");
     window.scrollTo(0, 0);
+  }
+  // Datos que usan el resumen, los pasos y el concepto.
+  function contexto() {
+    const hall = hallazgos(proyecto, resultados), calcs = Object.values(resultados), items = esq().items;
+    const estados = items.map((l) => estadoLiteral(l, literales[l.l], resultados, proyecto.tipoDiseno, hall));
+    const listos = estados.filter((e) => e.clase !== "warn" && e.texto !== "No aplica sin justificación").length;
+    return { hall, calcs, listos, nItems: items.length, estados };
+  }
+  const estadosVerif = () => estadoPasos({ ...proyecto, literales }, contexto());
+  const resumenV = () => ({ calculos: Object.keys(guardados).length, hallazgos: hallazgos(proyecto, resultados).length });
+  const esSugerencia = (h) => /^OB-|\(sugerencia\)/i.test(h.criterio || "");
+  // Barra de pasos arriba y «Anterior / Siguiente» abajo.
+  function pintarWizard() {
+    const w = document.getElementById("wizard"), nav = document.getElementById("wizardNav");
+    w.hidden = nav.hidden = !pasoActual;
+    if (!pasoActual) return;
+    const est = estadosVerif(), i = ID_PASOS.indexOf(pasoActual);
+    w.innerHTML = PASOS.map((p, k) => `<li class="${k === i ? "actual" : ""}${est[p.id].hecho ? " hecho" : ""}"><a href="#${p.id}"${k === i ? ' aria-current="step"' : ""}><span class="rt-paso-marca">${est[p.id].hecho && k !== i ? "✓" : k + 1}</span><span><strong>${esc(p.titulo)}</strong><small>${esc(est[p.id].estado)}</small></span></a></li>`).join("");
+    const ant = PASOS[i - 1], sig = PASOS[i + 1];
+    nav.innerHTML = `${ant ? `<a class="btn secondary" href="#${ant.id}">← ${esc(ant.titulo)}</a>` : "<span></span>"}${sig ? `<a class="btn" href="#${sig.id}">Siguiente: ${esc(sig.titulo)} →</a>` : ""}`;
+  }
+  // Lo propio de una revisión: tarjetas del paso 1, concepto (paso 4) y lista antes de emitir (paso 5).
+  const proyectoVacio = () => !Object.keys(guardados).length && !(proyecto.hallazgosManuales || []).length && !Object.values(literales).some((l) => (l?.texto || "").trim());
+  function pintarVerif() {
+    if (!esVerificacion(proyecto)) return;
+    const c = contexto(), est = estadoPasos({ ...proyecto, literales }, c), e = esq();
+    // Paso 1
+    const nLit = Object.values(literales).filter((l) => (l?.texto || "").trim()).length;
+    const vacio = proyectoVacio();
+    document.getElementById("estadoCarga").innerHTML = vacio ? "Este trabajo todavía está vacío."
+      : `Ya tiene <b>${Object.keys(guardados).length}</b> cálculo${Object.keys(guardados).length === 1 ? "" : "s"}, <b>${(proyecto.hallazgosManuales || []).length}</b> hallazgos manuales y <b>${nLit}</b> ${esc(e.plural)} escritos. Si carga otro archivo, AHÍNCO guarda antes una copia en el historial.`;
+    document.getElementById("dropRevision").classList.toggle("cargado", !vacio);
+    const vAct = proyecto.versionDiseno || "versión actual", vSig = siguienteVersion(proyecto.versionDiseno);
+    document.getElementById("txtNuevaVersion").innerHTML = est.informe.hecho
+      ? `Cuando el diseñador entregue la <b>${esc(vSig)}</b>, toque aquí. La revisión de la ${esc(vAct)} (informe ${esc(proyecto.radicado)}) queda guardada en el historial, y al revisar la nueva AHÍNCO le muestra qué hallazgos se cerraron, cuáles siguen y cuáles son nuevos.`
+      : `Primero emita el informe de la ${esc(vAct)} (paso 5). Cuando llegue la <b>${esc(vSig)}</b>, toque aquí: la revisión actual queda guardada en el historial y en la nueva verá qué hallazgos se cerraron, cuáles siguen y cuáles son nuevos.`;
+    // Paso 4
+    const ver = veredictoDe(proyecto);
+    document.getElementById("veredictos").innerHTML = VEREDICTOS.map((v) => `<label class="rt-modo-op${ver === v.valor ? " activo" : ""}"><input type="radio" name="veredicto" value="${v.valor}"${ver === v.valor ? " checked" : ""}><span><strong>${esc(v.titulo)}</strong><small>${esc(v.desc)}</small></span></label>`).join("");
+    const cumplen = c.calcs.filter((r) => estadoModulo(r).clase === "ok").length;
+    const abiertos = c.hall.filter((h) => !esSugerencia(h)), sugs = c.hall.length - abiertos.length;
+    const sev = resumenSeveridad(abiertos), sup = supuestos({ ...proyecto, literales }, guardados);
+    document.getElementById("soporteConcepto").innerHTML = `<ul class="rt-soporte">
+      <li class="${c.calcs.length && cumplen === c.calcs.length ? "ok" : c.calcs.length ? "mal" : ""}">${c.calcs.length ? `${cumplen} de ${c.calcs.length} cálculos cumplen` : "Sin cálculos (revisión documental)"}</li>
+      <li class="${abiertos.length ? "mal" : "ok"}">${abiertos.length ? `${abiertos.length} hallazgo${abiertos.length === 1 ? "" : "s"} por atender${sev ? ` (${sev})` : ""}` : "Sin hallazgos por atender"}</li>
+      ${sugs ? `<li>${sugs} sugerencia${sugs === 1 ? "" : "s"}: no condicionan el concepto</li>` : ""}
+      <li class="${c.listos === c.nItems ? "ok" : ""}">${c.listos} de ${c.nItems} ${esc(e.plural)} desarrollados</li>
+      ${sup.length ? `<li>${sup.length} supuesto${sup.length === 1 ? "" : "s"} «(S)» por confirmar</li>` : ""}</ul>
+      ${ver === "conforme" && abiertos.length ? '<p class="rt-aviso">Hay hallazgos por atender: revise si el concepto debe ser «Conforme con consideraciones pendientes».</p>' : ""}`;
+    // Paso 5
+    document.getElementById("listaRevision").innerHTML = PASOS.slice(0, 4).map((p) => `<li class="${est[p.id].hecho ? "ok" : "pend"}"><a href="#${p.id}">${esc(p.titulo)}</a>: ${esc(est[p.id].estado)}</li>`).join("")
+      + `<li class="${est.informe.hecho ? "ok" : "pend"}">Informe: ${est.informe.hecho ? `radicado ${esc(proyecto.radicado)}; quedó guardado en el historial` : "al radicarlo, AHÍNCO guarda sola una versión fija de la revisión"}</li>`;
+    pintarWizard();
   }
   window.addEventListener("hashchange", mostrar);
 
@@ -81,7 +152,8 @@ function iniciar(proyecto, guardados) {
     document.getElementById("calcResumen").innerHTML = orden.length ? orden.map((r) => {
       const e = estadoModulo(r);
       return `<a class="rt-calc-item ${AREAS[MODULOS[r.modulo].area].clase}" href="${urlCalculo(proyecto.id, r.clave)}"><span class="rt-modulo-icono">${MODULOS[r.modulo].icono}</span><span class="rt-calc-texto"><strong>${esc(MODULOS[r.modulo].titulo)}</strong><small>${esc(r.etiqueta || AREAS[MODULOS[r.modulo].area].nombre)}</small></span><span class="badge ${e.clase}">${esc(e.texto)}</span></a>`;
-    }).join("") : `<p class="rt-vacio">Este proyecto todavía no tiene cálculos. Use «＋ Agregar cálculo».</p>`;
+    }).join("") : `<p class="rt-vacio">${esVerificacion(proyecto) ? "Esta revisión no tiene cálculos. Si quiere verificar alguno con los datos del diseño, use «＋ Agregar cálculo»." : "Este proyecto todavía no tiene cálculos. Use «＋ Agregar cálculo»."}</p>`;
+    pintarVerif();
   }
   // Guía «Cómo avanzar»: los pasos del tipo de proyecto, marcados según lo que ya está hecho.
   function pintarPasos(hall, calcs, listos) {
@@ -130,7 +202,7 @@ function iniciar(proyecto, guardados) {
     form.querySelectorAll("[data-p]").forEach((el) => { datos[el.dataset.p] = el.type === "number" ? Number(el.value) || 0 : el.value.trim(); });
     if (!datos.nombre) { mostrarAlerta(alerta, "El proyecto debe tener nombre."); return; }
     try {
-      const cambiaEsquema = (datos.alcance || "retie") !== (proyecto.alcance || "retie");
+      const cambiaEsquema = (datos.alcance || "retie") !== (proyecto.alcance || "retie") || datos.modo !== (proyecto.modo || "diseno");
       await actualizarProyecto(proyecto.id, datos, ctx.user);
       // Cambiar entre literales RETIE y capítulos RETILAP rehace toda la página.
       if (cambiaEsquema) { location.reload(); return; }
@@ -198,19 +270,54 @@ function iniciar(proyecto, guardados) {
 
   // ---- hallazgos y supuestos
   // Severidad: editable en los hallazgos manuales; los de cálculo no la tienen.
-  const celdaSeveridad = (h) => (h.manual
-    ? `<select class="rt-sev rt-sev-${esc(h.severidad || "")}" data-sev="${esc(h.llave)}"><option value="">—</option>${SEVERIDADES.map((s) => `<option${h.severidad === s ? " selected" : ""}>${s}</option>`).join("")}</select>`
-    : "—");
+  // Lista de una línea por hallazgo y ficha de detalle (editable) al lado; arranca con el primero seleccionado.
+  const RX_COD = /^([A-Z]{1,4}-\d+)\.\s+/;
+  const codigoDe = (h) => (h.criterio.match(RX_COD) || [])[1] || h.codigo;
+  const tituloDe = (h) => h.criterio.replace(RX_COD, "");
+  let hallSel = null, hallFiltro = "todos";
+  function detalleHall(h) {
+    if (!h) return "";
+    const campo = (et, v) => `<p><span class="rt-det-et">${esc(et)}:</span> ${v}</p>`;
+    if (!h.manual) return `<h3>${esc(codigoDe(h))}. ${esc(tituloDe(h))}</h3>
+      ${campo("Sale del cálculo", h.clave ? `<a href="${urlCalculo(proyecto.id, h.clave)}">${esc(h.calculo)}</a>` : esc(h.calculo))}
+      ${campo("En el diseño", esc(h.valor))}${campo("Se espera", esc(h.limite))}${campo("Norma", esc(h.norma || "—"))}${campo(esq().col, esc(h.literales || "—"))}
+      <label for="hdNota">Nota del revisor (sale en el informe)</label><textarea id="hdNota" rows="5" maxlength="1200" placeholder="Contexto o acción requerida">${esc(h.nota)}</textarea>
+      <div class="rt-acciones"><button type="button" class="btn" data-hguardar="${esc(h.llave)}">Guardar nota</button></div>`;
+    const sel = SEVERIDADES.map((s) => `<option${h.severidad === s ? " selected" : ""}>${s}</option>`).join("");
+    const limpio = (v) => (v === "—" ? "" : v || "");
+    return `<h3>${esc(codigoDe(h))}${h.criterio.match(RX_COD) ? "" : ` · ${esc(tituloDe(h))}`}</h3>
+      <div class="rt-form-grid rt-hall-form">
+        <div class="rt-ancho"><label for="hdTitulo">Hallazgo (número y título)</label><input id="hdTitulo" maxlength="200" value="${esc(h.criterio)}"></div>
+        <div class="rt-ancho"><label for="hdValor">Lo que dice el diseño</label><textarea id="hdValor" rows="2" maxlength="1200">${esc(limpio(h.valor))}</textarea></div>
+        <div class="rt-ancho"><label for="hdLimite">Lo que corresponde</label><textarea id="hdLimite" rows="2" maxlength="1200">${esc(limpio(h.limite))}</textarea></div>
+        <div class="rt-ancho"><label for="hdNorma">Norma o soporte</label><input id="hdNorma" maxlength="300" value="${esc(h.norma)}"></div>
+        <div><label for="hdLit">${esc(esq().col)}</label><input id="hdLit" maxlength="80" value="${esc(h.literales)}"></div>
+        <div><label for="hdSev">Severidad</label><select id="hdSev"><option value="">Sin clasificar</option>${sel}</select></div>
+        <div class="rt-ancho"><label for="hdDetalle">Detalle y acción requerida</label><textarea id="hdDetalle" rows="5" maxlength="2000">${esc(h.nota)}</textarea></div>
+      </div>
+      <div class="rt-acciones"><button type="button" class="btn" data-hguardar="${esc(h.llave)}">Guardar cambios</button><button type="button" class="btn danger" data-quitar="${esc(h.llave)}">Quitar</button></div>
+      <p class="rt-nota">Mantenga el número y el título entre revisiones: así AHÍNCO reconoce en la versión siguiente qué se cerró.</p>`;
+  }
   function pintarHallazgos() {
     const verif = esVerificacion(proyecto), modo = modoDe(proyecto);
     const hall = hallazgos(proyecto, resultados), sup = supuestos({ ...proyecto, literales }, guardados);
     const sev = resumenSeveridad(hall);
     document.getElementById("tituloHall").textContent = modo.hallazgos;
     document.getElementById("introHall").textContent = verif
-      ? `${hall.length ? `${hall.length} hallazgos${sev ? ` (${sev})` : ""}. ` : ""}Salen de dos fuentes: los que usted agrega a mano (formulario de abajo) y los criterios que no cumplen en los cálculos cargados. Cada hallazgo marca los ${esq().plural} que cita. La tabla sale al inicio del informe PDF y Word, lista para el oficio al contratista.`
+      ? `${hall.length ? `${hall.length} hallazgos${sev ? ` (${sev})` : ""}. Toque uno para ver el detalle y editarlo. ` : ""}Salen de dos fuentes: los que usted agrega a mano (formulario de abajo) y los criterios que no cumplen en los cálculos. Cada hallazgo marca los ${esq().plural} que cita. La tabla sale al inicio del informe PDF y Word.`
       : "Criterios que todavía no cumplen. Corríjalos en cada cálculo antes de entregar la memoria.";
+    const nS = hall.filter(esSugerencia).length;
+    if (!nS) hallFiltro = "todos";
+    const vis = hall.filter((h) => hallFiltro === "todos" || (hallFiltro === "sug") === esSugerencia(h));
+    if (!vis.some((h) => h.llave === hallSel)) hallSel = vis[0]?.llave ?? null;
     document.getElementById("tablaHall").innerHTML = hall.length
-      ? tablaHtml(["N.º", "Sev.", "Cálculo", "Criterio", "Valor", "Límite", "Norma", esq().col, "Nota del revisor"], hall.map((h) => [`<strong>${h.codigo}</strong>`, celdaSeveridad(h), h.clave ? `<a href="${urlCalculo(proyecto.id, h.clave)}">${esc(h.calculo)}</a>` : esc(h.calculo), esc(h.criterio), esc(h.valor), esc(h.limite), esc(h.norma), esc(h.literales), `<textarea class="rt-nota-hall" data-llave="${esc(h.llave)}" rows="5" maxlength="1200" placeholder="Contexto o acción requerida (sale en el informe)">${esc(h.nota)}</textarea>${h.manual ? `<button type="button" class="rt-quitar-hall" data-quitar="${esc(h.llave)}">Quitar</button>` : ""}`]), "rt-tabla-hall")
+      ? `${nS ? `<div class="rt-hall-filtros">${[["todos", `Todos (${hall.length})`], ["cons", `Consideraciones (${hall.length - nS})`], ["sug", `Sugerencias (${nS})`]].map(([k, t]) => `<button type="button" data-filtro="${k}" class="${hallFiltro === k ? "activo" : ""}">${t}</button>`).join("")}</div>` : ""}
+        <div class="rt-hall-panel">
+          <div class="tabla-scroll"><table class="rt-tabla-lista rt-tabla-hall2"><colgroup><col style="width:72px"><col><col style="width:70px"><col style="width:22%"></colgroup>
+            <thead><tr><th>N.º</th><th>Hallazgo</th><th>Sev.</th><th>${esc(esq().col)}</th></tr></thead>
+            <tbody>${vis.map((h) => `<tr data-id="${esc(h.llave)}" class="${h.llave === hallSel ? "rt-fila-sel" : ""}"><td><b>${esc(codigoDe(h))}</b></td><td title="${esc(tituloDe(h))}">${esc(tituloDe(h))}</td><td>${h.severidad ? `<span class="rt-sev-chip rt-sev-chip-${esc(h.severidad)}">${esc(h.severidad)}</span>` : "—"}</td><td title="${esc(h.literales)}">${esc(h.literales || "—")}</td></tr>`).join("")}</tbody></table></div>
+          <div class="card rt-hall-detalle" id="hallDetalle">${detalleHall(hall.find((h) => h.llave === hallSel))}</div>
+        </div>`
       : `<p class="rt-vacio">✔ Todos los criterios verificados cumplen.</p>`;
     document.getElementById("introSup").textContent = verif
       ? "Valores marcados con «(S)» en los literales y en los cálculos: son supuestos de la interventoría y deben confirmarse con el contratista o el operador de red."
@@ -239,6 +346,8 @@ function iniciar(proyecto, guardados) {
       await actualizarProyecto(proyecto.id, { textos }, ctx.user);
       proyecto.textos = { ...textos };
       estadoTextos.textContent = "Guardado"; estadoTextos.className = "rt-estado-guardado";
+      // El concepto escrito a mano manda: si cambió la frase inicial, el veredicto la sigue.
+      if (esVerificacion(proyecto)) { const v = veredictoDe({ textos }); if (v && v !== proyecto.veredicto) { await actualizarProyecto(proyecto.id, { veredicto: v }, ctx.user); proyecto.veredicto = v; } }
       pintarResumen();
     } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); }
   });
@@ -266,8 +375,11 @@ function iniciar(proyecto, guardados) {
       const r = await radicarInforme(proyecto.id, informe, ctx.user, { informeId: actualizar ? proyecto.informeId : null });
       Object.assign(proyecto, { radicado: r.radicado, informeId: r.informeId });
       document.getElementById("dRadicado").value = r.radicado;
-      pintarDocumentos(); pintarResumen();
-      mostrarAlerta(alerta, actualizar ? `Informe ${r.radicado} actualizado en Informes.` : `Informe radicado como ${r.radicado}. Ya aparece en el módulo Informes.`, "success");
+      // Cada emisión queda como versión fija en el historial (base para comparar la próxima versión del diseño).
+      let guardada = true;
+      try { await guardarVersion(proyecto.id, { ...proyecto, literales }, guardados, ctx.user, `${actualizar ? "Informe actualizado" : "Informe emitido"} ${r.radicado}${proyecto.versionDiseno ? ` · diseño ${proyecto.versionDiseno}` : ""}`, resumenV()); } catch (e) { console.error(e); guardada = false; }
+      pintarDocumentos(); pintarResumen(); pintarVersiones();
+      mostrarAlerta(alerta, `${actualizar ? `Informe ${r.radicado} actualizado en Informes.` : `Informe radicado como ${r.radicado}. Ya aparece en el módulo Informes.`} ${guardada ? "La revisión quedó guardada en el historial." : "No se pudo guardar la copia en el historial."}`, "success");
     } catch (err) {
       mostrarAlerta(alerta, err?.code?.includes("permission-denied") ? "Solo los administradores y coadministradores pueden radicar en Informes." : `No se pudo radicar: ${errorAmigable(err)}`);
     } finally { btn.disabled = false; }
@@ -320,6 +432,7 @@ function iniciar(proyecto, guardados) {
     try { versiones = await listarVersiones(proyecto.id); } catch (err) { lista.innerHTML = `<p class="alert error">${esc(errorAmigable(err))}</p>`; return; }
     const modo = modoDe(proyecto);
     document.getElementById("ultimaVersion").textContent = versiones.length ? nombreV(versiones[0]) : "Sin versiones guardadas";
+    document.getElementById("tituloVersiones").textContent = esVerificacion(proyecto) ? "Historial de la revisión" : "Versiones guardadas";
     lista.innerHTML = versiones.length
       ? tablaHtml(["N.º", "Fecha", "Autor", "Nota", "Cálculos", modo.hallazgos, "Acciones"], versiones.map((v) => [`<b>V${v.numero}</b>`, esc(fechaCorta(v.creadoEn)), esc(v.creadoPor || ""), esc(v.nota || "—"), String(Object.keys(v.calculos || {}).length), String(v.resumen?.hallazgos ?? "—"),
         `<span class="rt-version-acciones"><button type="button" data-vcomp="${esc(v.id)}">Comparar con la actual</button><button type="button" data-vver="${esc(v.id)}">Ver memoria</button><button type="button" data-vexp="${esc(v.id)}">Exportar</button><button type="button" data-vres="${esc(v.id)}">Restaurar</button></span>`]), "rt-tabla-versiones")
@@ -328,6 +441,22 @@ function iniciar(proyecto, guardados) {
     const a = document.getElementById("compA"), b = document.getElementById("compB");
     a.innerHTML = opciones; b.innerHTML = opciones;
     a.value = versiones[0]?.id || "actual"; b.value = "actual";
+    pintarCompAnterior();
+  }
+  // Paso 3 de una revisión: cuando llegó una versión nueva del diseño, compara con la revisión guardada de la anterior.
+  function pintarCompAnterior() {
+    const card = document.getElementById("compAnterior");
+    const base = esVerificacion(proyecto) && proyecto.versionDiseno ? versiones.find((v) => v.proyecto?.versionDiseno && v.proyecto.versionDiseno !== proyecto.versionDiseno) : null;
+    card.classList.toggle("hidden", !base);
+    if (!base) return;
+    const h = compararVersiones(snapshot(base.id), actual(), { hallazgosDe }).hallazgos;
+    const li = (xs) => `<ul>${xs.map((x) => `<li>${esc(x.criterio)}</li>`).join("")}</ul>`;
+    card.innerHTML = `<div class="rt-card-cabeza"><h2>Frente a la ${esc(base.proyecto.versionDiseno)} (V${base.numero} del historial)</h2><a href="#informe" class="rt-link">Comparación completa →</a></div>
+      <div class="rt-comp-kpis"><div class="rt-kpi ok"><div class="valor">${h.cerrados.length}</div><div class="etiqueta">Cerrados</div></div><div class="rt-kpi ${h.siguen.length ? "mal" : ""}"><div class="valor">${h.siguen.length}</div><div class="etiqueta">Siguen abiertos</div></div><div class="rt-kpi ${h.nuevos.length ? "mal" : ""}"><div class="valor">${h.nuevos.length}</div><div class="etiqueta">Nuevos</div></div></div>
+      <p class="text-muted">Un hallazgo se cierra cuando lo quita de la lista (o el cálculo ya cumple); se reconoce por su número y título. Si solo se redujo, déjelo y ajuste el texto.</p>
+      ${h.cerrados.length ? `<details><summary>Cerrados (${h.cerrados.length})</summary>${li(h.cerrados)}</details>` : ""}
+      ${h.siguen.length ? `<details><summary>Siguen abiertos (${h.siguen.length})</summary>${li(h.siguen)}</details>` : ""}
+      ${h.nuevos.length ? `<details open><summary>Nuevos (${h.nuevos.length})</summary>${li(h.nuevos)}</details>` : ""}`;
   }
   const snapshot = (vid) => (vid === "actual" ? actual() : (() => { const v = versiones.find((x) => x.id === vid); return { proyecto: { ...v.proyecto, id: proyecto.id }, calculos: v.calculos || {} }; })());
   const etiquetaDe = (vid) => (vid === "actual" ? "estado actual" : `V${versiones.find((x) => x.id === vid)?.numero}`);
@@ -359,59 +488,113 @@ function iniciar(proyecto, guardados) {
       await pintarVersiones();
     } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); } finally { btn.disabled = false; }
   });
-  document.getElementById("tablaHall").addEventListener("change", async (e) => {
-    const s = e.target.closest("select[data-sev]");
-    if (s) {
-      const lista = (proyecto.hallazgosManuales || []).map((m) => (`manual|${m.id}` === s.dataset.sev ? { ...m, severidad: s.value } : m));
-      try { await actualizarProyecto(proyecto.id, { hallazgosManuales: lista }, ctx.user); proyecto.hallazgosManuales = lista; s.className = `rt-sev rt-sev-${s.value}`; pintarHallazgos(); mostrarAlerta(alerta, "Severidad guardada.", "success"); } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); }
+  const repintarTodo = () => { pintarHallazgos(); pintarResumen(); pintarLiterales(); pintarCompAnterior(); menuProyecto(ctx, { proyecto, guardados, resultados, activo: pasoActual || "hallazgos" }); };
+  document.getElementById("tablaHall").addEventListener("click", async (e) => {
+    const fila = e.target.closest("tr[data-id]");
+    if (fila) { hallSel = fila.dataset.id; pintarHallazgos(); return; }
+    const f = e.target.closest("[data-filtro]");
+    if (f) { hallFiltro = f.dataset.filtro; pintarHallazgos(); return; }
+    const g = e.target.closest("[data-hguardar]");
+    if (g) {
+      const llave = g.dataset.hguardar, v = (id) => document.getElementById(id)?.value.trim() ?? "";
+      limpiarAlerta(alerta);
+      try {
+        if (llave.startsWith("manual|")) {
+          if (!v("hdTitulo")) { mostrarAlerta(alerta, "El hallazgo debe tener título."); return; }
+          const lista = (proyecto.hallazgosManuales || []).map((m) => (`manual|${m.id}` === llave ? { ...m, titulo: v("hdTitulo"), valor: v("hdValor"), limite: v("hdLimite"), norma: v("hdNorma"), literales: v("hdLit"), severidad: v("hdSev"), detalle: v("hdDetalle") } : m));
+          await actualizarProyecto(proyecto.id, { hallazgosManuales: lista }, ctx.user);
+          proyecto.hallazgosManuales = lista;
+        } else {
+          const notas = { ...(proyecto.notasHallazgos || {}) };
+          if (v("hdNota")) notas[llave] = v("hdNota"); else delete notas[llave];
+          await actualizarProyecto(proyecto.id, { notasHallazgos: notas }, ctx.user);
+          proyecto.notasHallazgos = notas;
+        }
+        repintarTodo();
+        mostrarAlerta(alerta, "Hallazgo guardado.", "success");
+      } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); }
       return;
     }
-    const t = e.target.closest("textarea[data-llave]");
-    if (!t) return;
-    if (t.dataset.llave.startsWith("manual|")) {
-      const lista = (proyecto.hallazgosManuales || []).map((m) => (`manual|${m.id}` === t.dataset.llave ? { ...m, detalle: t.value.trim() } : m));
-      try { await actualizarProyecto(proyecto.id, { hallazgosManuales: lista }, ctx.user); proyecto.hallazgosManuales = lista; mostrarAlerta(alerta, "Nota guardada.", "success"); } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); }
-      return;
-    }
-    const notas = { ...(proyecto.notasHallazgos || {}) };
-    if (t.value.trim()) notas[t.dataset.llave] = t.value.trim(); else delete notas[t.dataset.llave];
-    try {
-      await actualizarProyecto(proyecto.id, { notasHallazgos: notas }, ctx.user);
-      proyecto.notasHallazgos = notas;
-      mostrarAlerta(alerta, "Nota guardada.", "success");
-    } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); }
+    const b = e.target.closest("[data-quitar]");
+    if (!b || !confirm("¿Quitar este hallazgo? Si es porque el diseñador lo corrigió, quedará como «cerrado» al comparar con la versión anterior.")) return;
+    const lista = (proyecto.hallazgosManuales || []).filter((m) => `manual|${m.id}` !== b.dataset.quitar);
+    try { await actualizarProyecto(proyecto.id, { hallazgosManuales: lista }, ctx.user); proyecto.hallazgosManuales = lista; hallSel = null; repintarTodo(); } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); }
   });
   document.getElementById("hallManualForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const v = (id) => document.getElementById(id).value.trim();
-    const lista = [...(proyecto.hallazgosManuales || []), { id: `m${Date.now().toString(36)}`, titulo: v("hmTitulo"), valor: v("hmValor"), limite: v("hmLimite"), norma: v("hmNorma"), literales: v("hmLit"), severidad: v("hmSev"), detalle: v("hmDetalle") }];
+    const nuevoId = `m${Date.now().toString(36)}`;
+    const lista = [...(proyecto.hallazgosManuales || []), { id: nuevoId, titulo: v("hmTitulo"), valor: v("hmValor"), limite: v("hmLimite"), norma: v("hmNorma"), literales: v("hmLit"), severidad: v("hmSev"), detalle: v("hmDetalle") }];
     try {
       await actualizarProyecto(proyecto.id, { hallazgosManuales: lista }, ctx.user);
       proyecto.hallazgosManuales = lista;
       e.target.reset();
-      pintarHallazgos(); pintarResumen(); pintarLiterales();
+      hallSel = `manual|${nuevoId}`; hallFiltro = "todos";
+      repintarTodo();
+      document.getElementById("hallDetalle")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       mostrarAlerta(alerta, "Hallazgo agregado.", "success");
     } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); }
   });
-  document.getElementById("tablaHall").addEventListener("click", async (e) => {
-    const b = e.target.closest("[data-quitar]");
-    if (!b || !confirm("¿Quitar este hallazgo manual?")) return;
-    const lista = (proyecto.hallazgosManuales || []).filter((m) => `manual|${m.id}` !== b.dataset.quitar);
-    try { await actualizarProyecto(proyecto.id, { hallazgosManuales: lista }, ctx.user); proyecto.hallazgosManuales = lista; pintarHallazgos(); pintarResumen(); pintarLiterales(); } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); }
-  });
   document.getElementById("actualizarBtn").addEventListener("click", () => document.getElementById("actualizarArchivo").click());
-  document.getElementById("actualizarArchivo").addEventListener("change", async (e) => {
-    const f = e.target.files[0];
-    e.target.value = "";
-    if (!f) return;
+  // Cargar un .ahinco.json en este trabajo. Si está vacío no se guarda copia (no tiene sentido una versión vacía);
+  // si tiene datos, antes se guarda una copia en el historial.
+  async function cargarArchivo(f) {
     limpiarAlerta(alerta);
     try {
       const json = JSON.parse(await f.text());
       const nuevos = validarImportacion(json);
-      if (!confirm(`Se reemplazarán los datos y los ${Object.keys(guardados).length} cálculos actuales por los del archivo («${json.proyecto.nombre}», ${Object.keys(nuevos).length} cálculos). Antes se guarda una copia del estado actual como versión nueva. ¿Continuar?`)) return;
-      await guardarVersion(proyecto.id, { ...proyecto, literales }, guardados, ctx.user, "Copia automática antes de actualizar desde archivo", { calculos: Object.keys(guardados).length, hallazgos: hallazgos(proyecto, resultados).length });
-      await restaurarVersion(proyecto.id, { proyecto: json.proyecto, calculos: nuevos }, guardados, ctx.user);
+      const nC = Object.keys(nuevos).length, nH = (json.proyecto.hallazgosManuales || []).length;
+      const nL = Object.values(json.proyecto.literales || {}).filter((l) => (l?.texto || "").trim()).length;
+      const vacio = proyectoVacio(), lo = `${nC} cálculo${nC === 1 ? "" : "s"}, ${nH} hallazgo${nH === 1 ? "" : "s"} y ${nL} ${esq().plural} escritos`;
+      if (!confirm(vacio
+        ? `Se cargará «${json.proyecto.nombre}»: ${lo}. ¿Continuar?`
+        : `Este trabajo ya tiene ${Object.keys(guardados).length} cálculos y ${(proyecto.hallazgosManuales || []).length} hallazgos manuales. Se reemplazan por los del archivo «${json.proyecto.nombre}» (${lo}). Antes se guarda una copia del estado actual en el historial. ¿Continuar?`)) return;
+      if (!vacio) await guardarVersion(proyecto.id, { ...proyecto, literales }, guardados, ctx.user, `Copia antes de cargar «${f.name}»`, resumenV());
+      // Lo que el archivo no trae se limpia (hallazgos y notas); la versión del diseño, la fecha de recibo y el radicado se conservan.
+      const p = { hallazgosManuales: [], notasHallazgos: {}, ...json.proyecto };
+      ["radicado", "versionDiseno", "fechaRecepcion"].forEach((k) => { if (!String(p[k] ?? "").trim()) delete p[k]; });
+      await restaurarVersion(proyecto.id, { proyecto: p, calculos: nuevos }, guardados, ctx.user);
       location.reload();
+    } catch (err) { mostrarAlerta(alerta, err instanceof SyntaxError ? "El archivo no es un JSON válido." : errorAmigable(err)); }
+  }
+  document.getElementById("actualizarArchivo").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (f) cargarArchivo(f);
+  });
+  document.getElementById("cargarRevisionBtn").addEventListener("click", () => document.getElementById("actualizarArchivo").click());
+  const drop = document.getElementById("dropRevision");
+  drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("encima"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("encima"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("encima"); const f = e.dataTransfer.files[0]; if (f) cargarArchivo(f); });
+  // Llegó una versión nueva del diseño: la revisión actual queda fija en el historial y el trabajo pasa a la nueva versión.
+  document.getElementById("nuevaVersionBtn").addEventListener("click", async (e) => {
+    const btn = e.currentTarget, est = estadosVerif();
+    const vAct = proyecto.versionDiseno || "v01";
+    if (!est.informe.hecho && !confirm(`Todavía no ha emitido el informe de la ${vAct}. Si sigue, la revisión queda guardada tal como está ahora. ¿Continuar?`)) return;
+    const nueva = prompt(`¿Cómo se llama la versión nueva del diseño? (la que se revisó es la ${vAct})`, siguienteVersion(vAct));
+    if (!nueva?.trim()) return;
+    btn.disabled = true; limpiarAlerta(alerta);
+    try {
+      await guardarVersion(proyecto.id, { ...proyecto, literales, versionDiseno: vAct }, guardados, ctx.user, `Revisión de la ${vAct}${proyecto.radicado ? ` (informe ${proyecto.radicado})` : ""}`, resumenV());
+      const anteriores = [...(proyecto.radicadosAnteriores || []), ...(proyecto.radicado ? [{ radicado: proyecto.radicado, informeId: proyecto.informeId || null, versionDiseno: vAct }] : [])];
+      const d = new Date(), hoy = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      await actualizarProyecto(proyecto.id, { versionDiseno: nueva.trim(), fechaRecepcion: hoy, radicado: "", informeId: null, veredicto: "", radicadosAnteriores: anteriores }, ctx.user);
+      location.hash = "recibido"; location.reload();
+    } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); btn.disabled = false; }
+  });
+  // Concepto: al elegir, se guarda y se ajusta la frase inicial del texto.
+  document.getElementById("veredictos").addEventListener("change", async (e) => {
+    const r = e.target.closest('input[name="veredicto"]');
+    if (!r) return;
+    const c = contexto();
+    if (r.value === "conforme" && c.hall.some((h) => !esSugerencia(h)) && !confirm("Hay hallazgos por atender. ¿Marcar el diseño como «Conforme» de todas formas?")) { pintarVerif(); return; }
+    textos = { ...textos, concepto: ajustarConcepto(textos.concepto, r.value) };
+    try {
+      await actualizarProyecto(proyecto.id, { veredicto: r.value, textos }, ctx.user);
+      Object.assign(proyecto, { veredicto: r.value, textos: { ...textos } });
+      estadoTextos.textContent = "Guardado"; estadoTextos.className = "rt-estado-guardado";
+      pintarTextos(); pintarResumen();
     } catch (err) { mostrarAlerta(alerta, errorAmigable(err)); }
   });
   document.getElementById("compararBtn").addEventListener("click", () => pintarComparacion(document.getElementById("compA").value, document.getElementById("compB").value));

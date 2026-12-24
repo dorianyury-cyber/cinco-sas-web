@@ -19,6 +19,7 @@
         <p class="text-muted" id="subtitulo"></p>
         <p class="rt-ayuda-seccion" id="ayudaSeccion"></p>
       </div>
+      <ol class="rt-wizard" id="wizard" hidden></ol>
       <div class="alert" id="alerta"></div>
 
       <!-- Resumen -->
@@ -50,9 +51,34 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- Cálculos (en una revisión: paso 2) -->
+      <section class="rt-seccion" data-seccion="resumen calculos">
         <div class="card">
           <div class="rt-card-cabeza"><h2>Cálculos del proyecto</h2><a href="#" class="rt-link" id="agregarDesdeResumen">＋ Agregar cálculo</a></div>
+          <p class="text-muted rt-solo-verif">Cálculos con los datos del diseño recibido: lo que no cumple pasa solo a Hallazgos. Si la revisión es solo documental, puede no haber cálculos.</p>
           <div class="rt-calc-lista" id="calcResumen"></div>
+        </div>
+      </section>
+
+      <!-- Revisión: cargar lo preparado por fuera y nuevas versiones del diseño (paso 1) -->
+      <section class="rt-seccion" data-seccion="recibido">
+        <div class="rt-dos rt-dos-igual">
+          <div class="card">
+            <h2>¿Ya tiene la revisión preparada?</h2>
+            <p class="text-muted">Si la revisión se preparó por fuera en un archivo <b>.ahinco.json</b> (datos, literales, cálculos y hallazgos), cárguela aquí. Antes de reemplazar algo, AHÍNCO le dice qué cambia.</p>
+            <div class="rt-drop" id="dropRevision">
+              <p id="estadoCarga"></p>
+              <button type="button" class="btn" id="cargarRevisionBtn">⬆ Elegir archivo .ahinco.json</button>
+              <small>o arrástrelo a este recuadro</small>
+            </div>
+          </div>
+          <div class="card">
+            <h2>¿Llegó una versión nueva del diseño?</h2>
+            <p class="text-muted" id="txtNuevaVersion"></p>
+            <button type="button" class="btn secondary" id="nuevaVersionBtn">Llegó una versión nueva del diseño</button>
+          </div>
         </div>
       </section>
 
@@ -77,10 +103,27 @@
             <div class="rt-solo-verif"><label for="dAutor">Diseño revisado: autor y matrícula</label><input id="dAutor" data-p="autorDiseno" placeholder="Ej. Ing. N. N., M.P. CN205-000000"></div>
             <div><label for="dDisenador" id="lblFirma">Diseñador (ingeniero responsable)</label><input id="dDisenador" data-p="disenador"></div>
             <div><label for="dMatricula">Matrícula profesional</label><input id="dMatricula" data-p="matricula" placeholder="Ej. CN205-123456"></div>
+            <div class="rt-solo-verif"><label for="dVersionDis">Versión del diseño recibida</label><input id="dVersionDis" data-p="versionDiseno" placeholder="Ej. v01"></div>
+            <div class="rt-solo-verif"><label for="dFechaRec">Fecha de recibo</label><input id="dFechaRec" data-p="fechaRecepcion" type="date"></div>
             <div class="rt-solo-verif rt-ancho"><label for="dDocs">Documentos revisados (planos, memorias y versión)</label><input id="dDocs" data-p="documentosRevisados" placeholder="Ej. Unifilar HI-806-ORI rev. 0 del 12/04/2026"></div>
             <div class="rt-ancho"><label for="dDescripcion">Descripción de la instalación y alcance</label><textarea id="dDescripcion" data-p="descripcion" rows="3"></textarea></div>
           </form>
           <div class="rt-acciones"><button type="button" class="btn" id="guardarDatosBtn">Guardar datos</button><button type="button" class="btn danger" id="eliminarBtn">Eliminar proyecto</button></div>
+        </div>
+      </section>
+
+      <!-- Concepto de la revisión (paso 4) -->
+      <section class="rt-seccion" data-seccion="concepto">
+        <div class="rt-dos">
+          <div class="card">
+            <h2>¿Cuál es el concepto de la interventoría?</h2>
+            <div class="rt-modo-selector rt-veredictos" id="veredictos"></div>
+            <p class="rt-nota">Al elegir, AHÍNCO pone la frase del concepto al inicio del texto «Concepto» (abajo, en «Textos del informe»). Complete o ajuste ese texto y guárdelo.</p>
+          </div>
+          <div class="card">
+            <h2>Lo que soporta el concepto</h2>
+            <div id="soporteConcepto"></div>
+          </div>
         </div>
       </section>
 
@@ -107,6 +150,7 @@
 
       <!-- Hallazgos -->
       <section class="rt-seccion" data-seccion="hallazgos">
+        <div class="card hidden" id="compAnterior"></div>
         <div class="card">
           <h2 id="tituloHall">Hallazgos</h2>
           <p class="text-muted" id="introHall"></p>
@@ -133,15 +177,39 @@
         </div>
       </section>
 
+      <!-- Documentos -->
+      <section class="rt-seccion" data-seccion="documentos">
+        <div class="card rt-solo-verif">
+          <h2>Antes de emitir</h2>
+          <ul class="rt-lista-revision" id="listaRevision"></ul>
+        </div>
+        <div class="card rt-solo-verif rt-radicar">
+          <h2>Radicar en Informes (SGC)</h2>
+          <p class="text-muted" id="estadoRadicado"></p>
+          <div class="rt-barra">
+            <button type="button" class="rt-barra-btn rt-barra-principal" id="radicarBtn">🏷 Emitir: radicar en Informes</button>
+            <button type="button" class="rt-barra-btn hidden" id="actualizarRadicadoBtn">↻ Actualizar el informe radicado</button>
+          </div>
+        </div>
+        <div class="rt-docs">
+          <button type="button" class="rt-doc rt-doc-ver" id="verMemoriaBtn"><span class="rt-doc-icono">👁</span><strong>Ver memoria</strong><small>Revise la memoria en pantalla antes de descargarla (PDF o Word).</small></button>
+          <button type="button" class="rt-doc rt-doc-ver" id="verExcelBtn"><span class="rt-doc-icono">👁</span><strong>Ver Excel formulado</strong><small>Hojas, datos de entrada y fórmulas del libro antes de descargarlo.</small></button>
+        
+          <button type="button" class="rt-doc" id="pdfBtn"><span class="rt-doc-icono">📄</span><strong>PDF</strong><small id="descPdf">Memoria completa lista para radicar, organizada por los literales a) a x).</small></button>
+          <button type="button" class="rt-doc" id="wordBtn"><span class="rt-doc-icono">📝</span><strong>Word</strong><small>El mismo documento en formato editable.</small></button>
+          <button type="button" class="rt-doc" id="excelBtn"><span class="rt-doc-icono">📊</span><strong>Excel formulado</strong><small>Un solo libro con una hoja por cálculo y fórmulas vivas: cambie un dato y Excel recalcula.</small></button>
+          <button type="button" class="rt-doc" id="exportarBtn"><span class="rt-doc-icono">⬇</span><strong>Exportar proyecto</strong><small>Archivo .ahinco.json para respaldo o para importarlo en otra cuenta.</small></button>
+        </div>
+      </section>
       <!-- Versiones -->
       <section class="rt-seccion" data-seccion="versiones">
         <div class="rt-dos rt-dos-igual">
-          <div class="card">
+          <div class="card rt-solo-diseno">
             <h2>Guardar una versión</h2>
             <p class="text-muted">Una versión es una copia del proyecto completo (datos, literales y cálculos) que no se modifica. Guárdela al radicar una memoria o al recibir cada revisión del contratista, para poder compararlas, ver su memoria o restaurarla.</p>
             <div class="rt-version-nueva"><input id="notaVersion" type="text" maxlength="300" placeholder="Nota, por ejemplo «Rev. 1 — respuesta a hallazgos» o «Radicada al operador de red»"><button type="button" class="btn" id="guardarVersionBtn">Guardar versión</button></div>
           </div>
-          <div class="card">
+          <div class="card rt-solo-diseno">
             <h2>Actualizar con un archivo</h2>
             <p class="text-muted">Para una nueva ronda: cargue un archivo de proyecto de AHÍNCO (.ahinco.json) con los datos y cálculos corregidos. Los datos y cálculos actuales se reemplazan y antes se guarda una copia como versión nueva, para poder compararlas.</p>
             <input type="file" id="actualizarArchivo" accept=".json,application/json" class="hidden">
@@ -154,32 +222,13 @@
           </div>
         </div>
         <div class="card">
-          <h2>Versiones guardadas</h2>
+          <h2 id="tituloVersiones">Versiones guardadas</h2>
           <div id="listaVersiones"><p class="text-muted">Cargando…</p></div>
         </div>
         <div id="resultadoComparacion" class="card rt-si-contenido"></div>
       </section>
 
-      <!-- Documentos -->
-      <section class="rt-seccion" data-seccion="documentos">
-        <div class="rt-docs">
-          <button type="button" class="rt-doc rt-doc-ver" id="verMemoriaBtn"><span class="rt-doc-icono">👁</span><strong>Ver memoria</strong><small>Revise la memoria en pantalla antes de descargarla (PDF o Word).</small></button>
-          <button type="button" class="rt-doc rt-doc-ver" id="verExcelBtn"><span class="rt-doc-icono">👁</span><strong>Ver Excel formulado</strong><small>Hojas, datos de entrada y fórmulas del libro antes de descargarlo.</small></button>
-        
-          <button type="button" class="rt-doc" id="pdfBtn"><span class="rt-doc-icono">📄</span><strong>PDF</strong><small id="descPdf">Memoria completa lista para radicar, organizada por los literales a) a x).</small></button>
-          <button type="button" class="rt-doc" id="wordBtn"><span class="rt-doc-icono">📝</span><strong>Word</strong><small>El mismo documento en formato editable.</small></button>
-          <button type="button" class="rt-doc" id="excelBtn"><span class="rt-doc-icono">📊</span><strong>Excel formulado</strong><small>Un solo libro con una hoja por cálculo y fórmulas vivas: cambie un dato y Excel recalcula.</small></button>
-          <button type="button" class="rt-doc" id="exportarBtn"><span class="rt-doc-icono">⬇</span><strong>Exportar proyecto</strong><small>Archivo .ahinco.json para respaldo o para importarlo en otra cuenta.</small></button>
-        </div>
-        <div class="card rt-solo-verif rt-radicar">
-          <h2>Radicar en Informes (SGC)</h2>
-          <p class="text-muted" id="estadoRadicado"></p>
-          <div class="rt-barra">
-            <button type="button" class="rt-barra-btn rt-barra-principal" id="radicarBtn">🏷 Radicar informe nuevo</button>
-            <button type="button" class="rt-barra-btn hidden" id="actualizarRadicadoBtn">↻ Actualizar el informe radicado</button>
-          </div>
-        </div>
-      </section>
+      <div class="rt-wizard-nav" id="wizardNav" hidden></div>
     </main>
   </div>
   <script src="../js/vendor/jspdf.umd.min.js"></script>

@@ -14,15 +14,18 @@
     <aside class="sidebar rt-sidebar" id="sidebar"></aside>
     <main class="main rt-main">
       <div class="rt-lista-cabeza">
-        <h1 id="tituloLista">Proyectos</h1>
+        <h1>¿Qué va a hacer?</h1>
         <div class="rt-barra" id="rutas">
-          <button type="button" class="rt-barra-btn rt-barra-diseno" data-ruta="diseno" title="Cinco diseña y firma la memoria de cálculo: datos, cálculos, literales y memoria.">📐 Nuevo diseño</button>
-          <button type="button" class="rt-barra-btn rt-barra-verif" data-ruta="verificacion" title="Cinco revisa el diseño de otro y emite un informe con hallazgos.">🔎 Nueva verificación</button>
-          <button type="button" class="rt-barra-btn" data-ruta="importar" title="Crea un proyecto desde un archivo .ahinco.json (no sirve para los .json del módulo Informes).">⬆ Cargar .ahinco.json</button>
-          <a class="rt-barra-btn" href="rapido.html" title="Un cálculo suelto sin crear proyecto.">⚡ Cálculo rápido</a>
-          <a class="rt-barra-btn rt-barra-ayuda" href="guia.html" title="Qué hace cada opción y el paso a paso para diseñar o verificar.">? Cómo usar</a>
+          <button type="button" class="rt-barra-btn" data-ruta="importar" title="Crea un trabajo nuevo desde un archivo .ahinco.json (no sirve para los .json del módulo Informes).">⬆ Cargar .ahinco.json</button>
+          <a class="rt-barra-btn rt-barra-ayuda" href="guia.html" title="Qué hace cada opción y el paso a paso para diseñar o revisar.">? Cómo usar</a>
         </div>
       </div>
+      <div class="rt-que" id="queHacer">
+        <button type="button" data-ruta="verificacion"><span class="rt-que-n">1</span><strong>Revisar un diseño que nos entregaron</strong><small>Interventoría, paso a paso: diseño recibido, revisión, hallazgos, concepto e informe.</small></button>
+        <button type="button" data-ruta="diseno"><span class="rt-que-n">2</span><strong>Elaborar un diseño propio</strong><small>Memoria de cálculo de Cinco por literales a) a x) del RETIE 2024, con Excel formulado.</small></button>
+        <a href="rapido.html"><span class="rt-que-n">3</span><strong>Hacer un cálculo rápido</strong><small>Un solo cálculo sin crear proyecto (regulación, cortocircuito, puesta a tierra, FV…).</small></a>
+      </div>
+      <h2 class="rt-lista-titulo" id="tituloLista">Trabajos</h2>
       <input type="file" id="importarArchivo" accept=".json,application/json" class="hidden">
 
       <div class="card hidden" id="nuevoCard">
@@ -45,15 +48,15 @@
         </form>
         <p class="rt-nota" id="nuevoSiguiente"></p>
         <div class="alert" id="nuevoAlerta"></div>
-        <div class="rt-acciones"><button type="button" class="btn" id="crearBtn">Crear proyecto</button><button type="button" class="btn secondary" id="cancelarBtn">Cancelar</button></div>
+        <div class="rt-acciones"><button type="button" class="btn" id="crearBtn">Crear proyecto</button><button type="button" class="btn secondary" id="desdeArchivoBtn" hidden>⬆ Ya la tengo preparada: cargar .ahinco.json</button><button type="button" class="btn secondary" id="cancelarBtn">Cancelar</button></div>
       </div>
 
       <div class="alert" id="listaAlerta"></div>
       <div class="rt-vp" id="vistaPrevia"><p class="text-muted">Cargando…</p></div>
       <div class="rt-lista-filtros"><input type="search" id="buscar" placeholder="Buscar por nombre, cliente o ubicación"></div>
-      <div class="tabla-scroll"><table class="rt-tabla-lista" id="proyectos">
-        <colgroup><col class="rt-c-tipo"><col class="rt-c-nombre"><col class="rt-c-cliente"><col class="rt-c-ubic"><col class="rt-c-fecha"></colgroup>
-        <thead><tr><th>Tipo</th><th>Proyecto</th><th>Cliente</th><th>Ubicación</th><th>Actualizado</th></tr></thead>
+      <div class="tabla-scroll"><table class="rt-tabla-lista con-paso" id="proyectos">
+        <colgroup><col class="rt-c-tipo"><col class="rt-c-nombre"><col class="rt-c-cliente"><col class="rt-c-ubic"><col class="rt-c-paso"><col class="rt-c-fecha"></colgroup>
+        <thead><tr><th>Tipo</th><th>Trabajo</th><th>Cliente</th><th>Ubicación</th><th>Va en</th><th>Actualizado</th></tr></thead>
         <tbody></tbody>
       </table></div>
     </main>

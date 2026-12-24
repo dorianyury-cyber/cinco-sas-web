@@ -7,6 +7,7 @@ import { MODULOS, AREAS } from "./rt-modulos.js";
 import { hallazgos, modoDe, esVerificacion } from "./rt-hallazgos.js";
 import { AYUDA, ayudaHallazgos } from "./rt-ayuda.js";
 import { esquemaDe } from "./rt-literales.js";
+import { PASOS } from "./rt-pasos.js";
 
 const urlProyecto = (id, seccion = "resumen") => `proyecto.html?id=${encodeURIComponent(id)}#${seccion}`;
 export const urlCalculo = (id, clave) => `calculo.html?id=${encodeURIComponent(id)}&k=${encodeURIComponent(clave)}`;
@@ -47,10 +48,10 @@ export function menuInicio(ctx, { filtro = "todos", conteos = {}, activo = "" } 
   const item = (f, icono, texto) => `<a href="inicio.html#${f}" data-filtro="${f}" title="${esc(AYUDA[f])}" class="${!activo && filtro === f ? "active" : ""}"><span class="rt-nav-icono">${icono}</span>${esc(texto)}${conteos[f] !== undefined ? `<span class="rt-nav-cuenta">${conteos[f]}</span>` : ""}</a>`;
   aside.innerHTML = `${cabeza()}
     <nav>
-      <div class="rt-nav-titulo">Proyectos</div>
+      <div class="rt-nav-titulo">Trabajos</div>
       ${item("todos", "📁", "Todos")}
-      ${item("diseno", "📐", "Diseño")}
-      ${item("verificacion", "🔎", "Verificación")}
+      ${item("diseno", "📐", "Diseños propios")}
+      ${item("verificacion", "🔎", "Revisiones de diseños")}
       <div class="rt-nav-titulo">Acciones</div>
       <a href="inicio.html#nuevo" id="rtNuevo" title="${esc(AYUDA.nuevo)}"><span class="rt-nav-icono">＋</span>Nuevo proyecto</a>
       <a href="rapido.html" title="${esc(AYUDA.rapido)}" class="${activo === "rapido" ? "active" : ""}"><span class="rt-nav-icono">⚡</span>Cálculo rápido</a>
@@ -69,7 +70,8 @@ export function menuProyecto(ctx, { proyecto, guardados, resultados, activo }) {
   const aside = document.getElementById("sidebar");
   const modo = modoDe(proyecto);
   const nHall = hallazgos(proyecto, resultados).length;
-  const ayuda = (s) => (s === "hallazgos" ? ayudaHallazgos(esVerificacion(proyecto)) : AYUDA[s]);
+  const verif = esVerificacion(proyecto);
+  const ayuda = (s) => (s === "hallazgos" ? ayudaHallazgos(verif) : AYUDA[s] || AYUDA[`paso_${s}`]);
   const sec = (s, icono, texto, extra = "") => `<a href="${urlProyecto(proyecto.id, s)}" data-seccion="${s}" title="${esc(ayuda(s))}" class="${activo === s ? "active" : ""}"><span class="rt-nav-icono">${icono}</span>${esc(texto)}${extra}</a>`;
   const areas = Object.entries(AREAS).map(([a, info]) => {
     const claves = modulosPorArea(a).flatMap((m) => clavesDe(m, guardados));
@@ -92,7 +94,11 @@ export function menuProyecto(ctx, { proyecto, guardados, resultados, activo }) {
         <strong title="${esc(proyecto.nombre)}">${esc(proyecto.nombre)}</strong>
         <span class="rt-modo rt-modo-${esVerificacion(proyecto) ? "verificacion" : "diseno"}">${esc(modo.nombre)}</span>
       </div>
-      ${sec("resumen", "◎", "Resumen")}
+      ${verif ? `<div class="rt-nav-titulo">Revisión paso a paso</div>
+      ${PASOS.map((p, i) => sec(p.id, String(i + 1), p.titulo, p.id === "hallazgos" && nHall ? `<span class="rt-nav-cuenta rt-nav-cuenta-mal">${nHall}</span>` : "")).join("")}
+      <div class="rt-nav-titulo" title="${esc(AYUDA.calculos)}">Cálculos</div>
+      ${areas || '<p class="rt-nav-vacio">Sin cálculos (revisión documental).</p>'}
+      <a href="#" class="rt-nav-agregar" id="rtAgregarCalc" title="${esc(AYUDA.calculos)}">＋ Agregar cálculo</a>` : `${sec("resumen", "◎", "Resumen")}
       ${sec("datos", "🗂", "Datos del proyecto")}
       ${sec("literales", "📋", esquemaDe(proyecto).nombre)}
       ${sec("textos", "📝", "Textos del informe")}
@@ -100,9 +106,9 @@ export function menuProyecto(ctx, { proyecto, guardados, resultados, activo }) {
       ${areas || '<p class="rt-nav-vacio">Todavía no hay cálculos.</p>'}
       <a href="#" class="rt-nav-agregar" id="rtAgregarCalc" title="${esc(AYUDA.calculos)}">＋ Agregar cálculo</a>
       <div class="rt-nav-titulo">Entregables</div>
-      ${sec("hallazgos", esVerificacion(proyecto) ? "🔎" : "🛠", modo.hallazgos, nHall ? `<span class="rt-nav-cuenta rt-nav-cuenta-mal">${nHall}</span>` : "")}
+      ${sec("hallazgos", "🛠", modo.hallazgos, nHall ? `<span class="rt-nav-cuenta rt-nav-cuenta-mal">${nHall}</span>` : "")}
       ${sec("documentos", "📄", "Documentos")}
-      ${sec("versiones", "🕓", "Versiones")}
+      ${sec("versiones", "🕓", "Versiones")}`}
       <div class="rt-nav-titulo">Ayuda</div>
       <a href="guia.html" title="${esc(AYUDA.guia)}"><span class="rt-nav-icono">?</span>Cómo usar AHÍNCO</a>
       <a href="acerca.html" title="${esc(AYUDA.acerca)}"><span class="rt-nav-icono">ℹ</span>Alcance y validación</a>

@@ -3,6 +3,7 @@
 import { iniciarPagina, listarProyectos, crearProyecto, importarProyecto, validarImportacion, esc, fechaCorta, mostrarAlerta, errorAmigable } from "./rt-core.js";
 import { menuInicio } from "./rt-shell.js";
 import { MODOS, esVerificacion } from "./rt-hallazgos.js";
+import { pasoDeLista } from "./rt-pasos.js";
 
 const ctx = await iniciarPagina();
 if (ctx) {
@@ -16,12 +17,13 @@ if (ctx) {
   // El formulario se adapta a lo elegido: en verificación pide el autor y los documentos revisados.
   const SIGUIENTE = {
     diseno: "Al crearlo sigue: agregar los cálculos, escribir los literales y descargar la memoria.",
-    verificacion: "Al crearlo sigue: registrar los hallazgos (a mano o cargando los cálculos del diseñador), comentar los literales y descargar el informe."
+    verificacion: "Al crearla, AHÍNCO lo lleva por cinco pasos: diseño recibido, revisión, hallazgos, concepto e informe. Si la revisión ya está preparada en un .ahinco.json, use el botón de abajo."
   };
   function elegirModo(modo) {
     document.querySelectorAll('input[name="pModo"]').forEach((x) => { x.checked = x.value === modo; x.closest(".rt-modo-op").classList.toggle("activo", x.checked); });
     document.body.classList.toggle("rt-verificacion", modo === "verificacion");
-    document.getElementById("nuevoTitulo").textContent = modo === "verificacion" ? "Nueva verificación de interventoría" : "Nuevo diseño";
+    document.getElementById("nuevoTitulo").textContent = modo === "verificacion" ? "Revisar un diseño que nos entregaron" : "Elaborar un diseño propio";
+    document.getElementById("desdeArchivoBtn").hidden = modo !== "verificacion";
     document.getElementById("nuevoSiguiente").textContent = SIGUIENTE[modo];
   }
   const abrirNuevo = (modo = filtroActual() === "verificacion" ? "verificacion" : "diseno") => {
@@ -30,11 +32,14 @@ if (ctx) {
     card.scrollIntoView({ behavior: "smooth", block: "start" });
     document.getElementById("pNombre").focus({ preventScroll: true });
   };
-  document.getElementById("rutas").addEventListener("click", (e) => {
+  const rutas = (e) => {
     const b = e.target.closest("[data-ruta]");
     if (!b) return;
     if (b.dataset.ruta === "importar") archivo.click(); else abrirNuevo(b.dataset.ruta);
-  });
+  };
+  document.getElementById("rutas").addEventListener("click", rutas);
+  document.getElementById("queHacer").addEventListener("click", rutas);
+  document.getElementById("desdeArchivoBtn").addEventListener("click", () => archivo.click());
   function pintarMenu() {
     const conteos = { todos: proyectos.length, diseno: proyectos.filter((p) => !esVerificacion(p)).length, verificacion: proyectos.filter(esVerificacion).length };
     const aside = menuInicio(ctx, { filtro: filtroActual(), conteos });
@@ -60,16 +65,16 @@ if (ctx) {
     vp.innerHTML = `<div class="rt-vp-cabeza">
         <div class="rt-vp-titulo"><span class="rt-modo rt-modo-${verif ? "verificacion" : "diseno"}">${esc(MODOS[verif ? "verificacion" : "diseno"].nombre)}</span><strong title="${esc(p.nombre)}">${esc(p.nombre)}</strong></div>
         <div class="rt-vp-acciones">
-          <a class="rt-barra-btn rt-barra-principal" href="${url("resumen")}">Abrir</a>
+          <a class="rt-barra-btn rt-barra-principal" href="${url("resumen")}">${verif ? "Seguir donde iba" : "Abrir"}</a>
           <a class="rt-barra-btn" href="${url("hallazgos")}">${verif ? "Hallazgos" : "Pendientes"}</a>
-          <a class="rt-barra-btn" href="${url("documentos")}">${verif ? "Informe" : "Memoria"}</a>
-          <a class="rt-barra-btn" href="${url("versiones")}">Versiones</a>
+          <a class="rt-barra-btn" href="${url(verif ? "informe" : "documentos")}">${verif ? "Informe" : "Memoria"}</a>
+          ${verif ? "" : `<a class="rt-barra-btn" href="${url("versiones")}">Versiones</a>`}
         </div>
       </div>
       <div class="rt-vp-grupos">
         ${grupo("Proyecto", [campo("Cliente", p.cliente), campo("Ubicación", p.ubicacion), campo("Tipo", p.tipoDiseno)])}
         ${verif
-          ? grupo("Diseño revisado", [campo("Autor", p.autorDiseno), campo("Documentos", p.documentosRevisados), campo("Hallazgos de revisión", nHall ? String(nHall) : "")])
+          ? grupo("Diseño revisado", [campo("Autor", p.autorDiseno), campo("Versión", p.versionDiseno), campo("Documentos", p.documentosRevisados), campo("Hallazgos de revisión", nHall ? String(nHall) : ""), campo("Va en", pasoDeLista(p))])
           : grupo("Firma", [campo("Diseñador", p.disenador), campo("Matrícula", p.matricula)])}
         ${grupo("Registro", [campo("Radicado", p.radicado), campo(verif ? "Interventor" : "Creado por", verif ? p.disenador : p.creadoPor), campo("Actualizado", fechaCorta(p.actualizadoEn))])}
       </div>
@@ -78,7 +83,7 @@ if (ctx) {
   function pintarLista() {
     const f = filtroActual();
     const vis = visibles();
-    document.getElementById("tituloLista").textContent = f === "todos" ? "Proyectos" : f === "diseno" ? "Proyectos de diseño" : "Verificaciones de interventoría";
+    document.getElementById("tituloLista").textContent = f === "todos" ? "Trabajos" : f === "diseno" ? "Diseños propios" : "Revisiones de diseños recibidos";
     if (!vis.some((p) => p.id === seleccionado)) seleccionado = vis[0]?.id || null;
     lista.querySelector("tbody").innerHTML = vis.length
       ? vis.map((p) => {
@@ -86,9 +91,9 @@ if (ctx) {
         const t = (v) => `<td title="${esc(v || "")}">${esc(v || "—")}</td>`;
         return `<tr data-id="${esc(p.id)}" class="${p.id === seleccionado ? "rt-fila-sel" : ""}">
             <td><span class="rt-modo rt-modo-${verif ? "verificacion" : "diseno"}">${esc(MODOS[verif ? "verificacion" : "diseno"].nombre)}</span></td>
-            ${t(p.nombre)}${t(p.cliente)}${t(p.ubicacion)}<td>${esc(fechaCorta(p.actualizadoEn))}</td></tr>`;
+            ${t(p.nombre)}${t(p.cliente)}${t(p.ubicacion)}${verif ? t(pasoDeLista(p)) : "<td>—</td>"}<td>${esc(fechaCorta(p.actualizadoEn))}</td></tr>`;
       }).join("")
-      : `<tr><td colspan="5" class="text-muted">Sin proyectos.</td></tr>`;
+      : `<tr><td colspan="6" class="text-muted">Sin proyectos.</td></tr>`;
     pintarDetalle(vis.find((p) => p.id === seleccionado));
   }
   lista.addEventListener("click", (e) => {
